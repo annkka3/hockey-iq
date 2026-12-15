@@ -1,3 +1,4 @@
+import { initPowerBridge, addPowerLink } from './core/power-bridge.js';
 /* Точка входа: контент, облако (если подключено), каркас, маршруты. */
 import { h, icon, ICONS, NAV_ICONS, svg, sheet } from './ui.js';
 import { loadContent, syncMine, setExcluded } from './content.js';
@@ -47,6 +48,7 @@ function render() {
   else if (r === 'parent') parent.render(view, rerender);
   else if (r === 'vision') vision.renderRoute(view, rerender, location.hash.replace(/^#\/?/, '').split('/')[1] || null); // видеоэпизоды (вход — из «Решений» и «Моих моментов»)
   else today.render(view, rerender);
+  if (r === 'today') addPowerLink(view);
 
   // Плавающая панель: «пилюля» переезжает под активную вкладку из прежнего положения
   const nav = h('nav.tabs');
@@ -102,4 +104,5 @@ async function boot() {
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
+initPowerBridge();
 boot();
