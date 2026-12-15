@@ -88,6 +88,15 @@ function onboarding() {
 async function boot() {
   try { await loadContent(); syncMine(state.cards || {}); setExcluded(state.parent.reviews); onChange(() => { syncMine(state.cards || {}); setExcluded(state.parent.reviews); }); }
   catch (e) { throw e; }
+
+  window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+  render();
+  onboarding();
+  // Optional cloud connection must not block local training.
+  if (window.HK_CONFIG.firebase) void connectCloud();
+}
+
+async function connectCloud() {
   if (window.HK_CONFIG.firebase) {
     try {
       const mod = await import('../store.js');
@@ -98,9 +107,6 @@ async function boot() {
       }
     } catch (e) { console.error(e); }
   }
-  window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
-  render();
-  onboarding();
 }
 
 try { initPowerBridge(); } catch (e) { console.warn('Power sync unavailable', e); }

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Hockey IQ</title>
+  <meta name="description" content="Тренажёр хоккейного мышления: ситуации на льду, решения за секунды, разбор каждого ответа. Работает без интернета.">
+  <meta name="theme-color" content="#04080E">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Hockey IQ">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preload" href="fonts/Unbounded.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/shot.css">
+  <link rel="stylesheet" href="css/drills.css">
+  <link rel="stylesheet" href="css/eyes.css">
+  <link rel="stylesheet" href="css/catalog.css">
+  <link rel="stylesheet" href="css/vision.css">
+  <script src="config.js"></script>
+
+</head>
+<body>
+  <div id="app"><div id="iq-startup" role="status" style="max-width:420px;margin:12vh auto 0;padding:24px;color:#e7f6ff;font:16px system-ui,sans-serif;text-align:center"><strong style="display:block;font-size:23px;margin-bottom:12px">HOCKEY IQ</strong><p id="iq-startup-text">Загружаем тренировку…</p><button id="iq-retry" type="button" style="font:inherit;padding:12px 18px;border:0;border-radius:12px;background:#33c8ea;color:#061827">Обновить приложение</button><p style="font-size:13px;color:#a8bed0">Твой сохранённый прогресс останется на телефоне.</p></div></div>
+  <noscript>Для работы приложения нужен JavaScript.</noscript>
+  <script>
+    (function(){
+      function fail(){
+        var status=document.getElementById('iq-startup-text');
+        if(status) status.textContent='Не удалось загрузить тренировку. Проверь интернет и нажми «Обновить приложение».';
+      }
+      window.iqStartupFailed=fail;
+      document.getElementById('iq-retry').onclick=function(){location.reload()};
+      setTimeout(function(){var status=document.getElementById('iq-startup-text');if(status)status.textContent='Загрузка занимает больше времени. Можно дождаться или обновить приложение.'},12000);
+      if('serviceWorker' in navigator&&location.protocol==='https:'){
+        navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(reg){reg.update().catch(function(){})}).catch(function(){});
+        var reloaded=false;
+        navigator.serviceWorker.addEventListener('controllerchange',function(){
+          if(!reloaded&&document.getElementById('iq-startup')){reloaded=true;location.reload()}
+        });
+      }
+    })();
+  </script>
+  <script type="module">
+    import('./js/main.js?v=42').catch(function(error){console.error('Hockey IQ: startup',error);window.iqStartupFailed()});
+  </script>
+</body>
+</html>
