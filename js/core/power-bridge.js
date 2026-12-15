@@ -15,7 +15,7 @@ export function completedDates(now=new Date()){
   .map(([date])=>date).sort();
 }
 function peer(){
- return powerWindow&&!powerWindow.closed?powerWindow:window.opener&&!window.opener.closed?window.opener:null;
+ try{return powerWindow&&!powerWindow.closed?powerWindow:window.opener&&!window.opener.closed?window.opener:null}catch(e){return null}
 }
 function paint(){
  const dates=completedDates(),count=dates.filter(d=>ack.has(d)).length;
@@ -26,12 +26,12 @@ function paint(){
  document.querySelectorAll('[data-power-iq-status]').forEach(n=>{n.textContent=text;});
 }
 export function syncPower(force=false){
- const dates=completedDates(),target=peer();
+ try{const dates=completedDates(),target=peer();
  if(target&&(force||dates.some(d=>!ack.has(d)))){
   try{target.postMessage({type:BATCH,dates},POWER)}catch(e){}
  }
  paint();
- return dates.length>0;
+ return dates.length>0;}catch(e){return false}
 }
 function openPower(){
  const target=peer();

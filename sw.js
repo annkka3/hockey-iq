@@ -2,12 +2,12 @@
    Страница, скрипты, стили и контент — сначала сеть (обновления приходят сразу), без сети — из кэша.
    Шрифты, иконки, библиотеки — сначала кэш. Трафик Firebase не трогаем.
    Префикс кэша свой (hk-): на домене annkka3.github.io живут и другие приложения, их кэши не задеваем. */
-const VERSION = 'v41';
+const VERSION = 'v42';
 const PREFIX = 'hk-shell-';
 const CACHE = PREFIX + VERSION;
 const CORE = [
   './', 'index.html', 'config.js', 'store.js', 'manifest.webmanifest', 'css/style.css', 'css/shot.css', 'css/drills.css', 'css/eyes.css', 'css/catalog.css', 'css/vision.css',
-  'js/main.js', 'js/ui.js', 'js/content.js', 'js/core/fx.js', 'js/modules/vision.js', 'js/core/media.js',
+  'js/main.js', 'js/main.js?v=42', 'js/ui.js', 'js/content.js', 'js/core/fx.js', 'js/modules/vision.js', 'js/core/media.js',
   'js/core/state.js', 'js/core/sync.js', 'js/core/power-bridge.js',
   'js/engine/rink.js', 'js/engine/render.js', 'js/engine/anim.js', 'js/engine/srs.js', 'js/engine/scoring.js', 'js/engine/shot.js', 'js/engine/sim.js', 'js/engine/pov.js', 'js/engine/sprites.js', 'js/engine/stick.js',
   'js/modules/today.js', 'js/modules/decks.js', 'js/modules/play.js', 'js/modules/me.js', 'js/modules/parent.js', 'js/modules/soon.js', 'js/modules/shot.js', 'js/modules/react.js', 'js/modules/editor.js', 'js/modules/film.js', 'js/modules/cards.js', 'js/modules/links.js', 'js/modules/povui.js', 'js/modules/program.js', 'js/modules/onice.js',
@@ -17,7 +17,7 @@ const CORE = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map(path=>new Request(path,{cache:"reload"})))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -28,28 +28,34 @@ self.addEventListener('activate', e => {
   );
 });
 
-const put = (req, res) => {
-  if (res && res.ok && (res.type === 'basic' || res.type === 'cors')) {
-    const copy = res.clone();
-    caches.open(CACHE).then(c => c.put(req, copy));
-  }
-  return res;
+function validResponse(req,res){
+ if(!res||!res.ok||res.headers.get('content-length')==='0')return false;
+ const path=new URL(req.url).pathname;
+ if(/\.(js|css|json|webmanifest)$/.test(path)&&/text\/html/i.test(res.headers.get('content-type')||''))return false;
+ return true;
+}
+const put=(req,res)=>{
+ if(validResponse(req,res)){const copy=res.clone();caches.open(CACHE).then(c=>c.put(req,copy)).catch(()=>{})}
+ return res;
 };
-
-self.addEventListener('fetch', e => {
-  const req = e.request;
-  if (req.method !== 'GET') return;
-  const url = new URL(req.url);
-  if (url.origin !== location.origin) return; // Firebase и всё внешнее — мимо кэша
-  const cacheFirst = /\/(icons|vendor|fonts|img)\//.test(url.pathname);
-  if (cacheFirst) {
-    e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => put(req, res))));
-    return;
-  }
-  e.respondWith(
-    Promise.race([
-      fetch(req).then(res => put(req, res)),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 4000)),
-    ]).catch(() => caches.match(req, { ignoreSearch: true }).then(hit => hit || caches.match('index.html')))
-  );
+async function cached(req){
+ const c=await caches.open(CACHE);
+ const hit=await c.match(req,{ignoreSearch:true});
+ return validResponse(req,hit)?hit:null;
+}
+async function networkFirst(req){
+ try{const res=await fetch(req);if(validResponse(req,res))return put(req,res)}catch(e){}
+ const hit=await cached(req);if(hit)return hit;
+ if(req.mode==='navigate'){
+  const c=await caches.open(CACHE),index=await c.match('index.html');
+  if(index&&index.ok)return index;
+ }
+ // Never send HTML instead of a missing JavaScript module.
+ return Response.error();
+}
+self.addEventListener('fetch',e=>{
+ const req=e.request;if(req.method!=='GET')return;
+ const url=new URL(req.url);if(url.origin!==location.origin)return;
+ const cacheFirst=/\/(icons|vendor|fonts|img)\//.test(url.pathname);
+ e.respondWith(cacheFirst?cached(req).then(hit=>hit||fetch(req).then(res=>put(req,res))):networkFirst(req));
 });

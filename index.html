@@ -21,10 +21,31 @@
   <link rel="stylesheet" href="css/catalog.css">
   <link rel="stylesheet" href="css/vision.css">
   <script src="config.js"></script>
-  <script type="module" src="js/main.js"></script>
+
 </head>
 <body>
-  <div id="app"></div>
+  <div id="app"><div id="iq-startup" role="status" style="max-width:420px;margin:12vh auto 0;padding:24px;color:#e7f6ff;font:16px system-ui,sans-serif;text-align:center"><strong style="display:block;font-size:23px;margin-bottom:12px">HOCKEY IQ</strong><p id="iq-startup-text">Загружаем тренировку…</p><button id="iq-retry" type="button" style="font:inherit;padding:12px 18px;border:0;border-radius:12px;background:#33c8ea;color:#061827">Обновить приложение</button><p style="font-size:13px;color:#a8bed0">Твой сохранённый прогресс останется на телефоне.</p></div></div>
   <noscript>Для работы приложения нужен JavaScript.</noscript>
+  <script>
+    (function(){
+      function fail(){
+        var status=document.getElementById('iq-startup-text');
+        if(status) status.textContent='Не удалось загрузить тренировку. Проверь интернет и нажми «Обновить приложение».';
+      }
+      window.iqStartupFailed=fail;
+      document.getElementById('iq-retry').onclick=function(){location.reload()};
+      setTimeout(function(){var status=document.getElementById('iq-startup-text');if(status)status.textContent='Загрузка занимает больше времени. Можно дождаться или обновить приложение.'},12000);
+      if('serviceWorker' in navigator&&location.protocol==='https:'){
+        navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(reg){reg.update().catch(function(){})}).catch(function(){});
+        var reloaded=false;
+        navigator.serviceWorker.addEventListener('controllerchange',function(){
+          if(!reloaded&&document.getElementById('iq-startup')){reloaded=true;location.reload()}
+        });
+      }
+    })();
+  </script>
+  <script type="module">
+    import('./js/main.js?v=42').catch(function(error){console.error('Hockey IQ: startup',error);window.iqStartupFailed()});
+  </script>
 </body>
 </html>

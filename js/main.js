@@ -48,7 +48,7 @@ function render() {
   else if (r === 'parent') parent.render(view, rerender);
   else if (r === 'vision') vision.renderRoute(view, rerender, location.hash.replace(/^#\/?/, '').split('/')[1] || null); // видеоэпизоды (вход — из «Решений» и «Моих моментов»)
   else today.render(view, rerender);
-  if (r === 'today') addPowerLink(view);
+  if (r === 'today') { try { addPowerLink(view); } catch (e) { console.warn('Power sync unavailable', e); } }
 
   // Плавающая панель: «пилюля» переезжает под активную вкладку из прежнего положения
   const nav = h('nav.tabs');
@@ -87,7 +87,7 @@ function onboarding() {
 
 async function boot() {
   try { await loadContent(); syncMine(state.cards || {}); setExcluded(state.parent.reviews); onChange(() => { syncMine(state.cards || {}); setExcluded(state.parent.reviews); }); }
-  catch (e) { app.append(h('div.panel', { style: { margin: '20px' } }, 'Не загрузился контент. Проверь интернет и открой снова.')); return; }
+  catch (e) { throw e; }
   if (window.HK_CONFIG.firebase) {
     try {
       const mod = await import('../store.js');
@@ -101,8 +101,11 @@ async function boot() {
   window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
   render();
   onboarding();
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
-initPowerBridge();
-boot();
+try { initPowerBridge(); } catch (e) { console.warn('Power sync unavailable', e); }
+boot().catch(error => {
+  console.error('Hockey IQ: startup', error);
+  if(document.getElementById('iq-startup')){window.iqStartupFailed?.();return;}
+  app.replaceChildren(h('div.panel',{style:{margin:'20px'}},h('p',null,'Не удалось загрузить тренировку. Прогресс не удалён.'),h('button.btn.primary.block',{onclick:()=>location.reload()},'Обновить приложение')));
+});
