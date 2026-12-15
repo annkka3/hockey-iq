@@ -1,7 +1,7 @@
-/* V43: the entire training engine and card library are in play.html.
+/* V43: the entire training engine and card library are in index.html.
    A worker update must not compete with initial download or reload the UI. */
-const CACHE='hk-shell-v43',PREFIX='hk-shell-';
-const ENTRY='play.html';
+const CACHE='hk-shell-v44',PREFIX='hk-shell-';
+const ENTRY='index.html';
 const isAsset=url=>/\/(icons|vendor|fonts|img)\//.test(url.pathname);
 function valid(req,res){
  if(!res||!res.ok||res.headers.get('content-length')==='0')return false;
