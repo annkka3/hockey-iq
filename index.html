@@ -972,5 +972,186 @@ JSON:
  setTimeout(registerWhenReady,2500);
 })();
 </script>
+<script>
+/* Local phone transfer. This does not read accounts or upload backups. */
+(function phoneTransfer(iq){
+'use strict';
+const app=iq?'Hockey IQ':'Hockey Power',slug=iq?'hockey-iq':'hockey-power',id='move-'+slug,
+ main=iq?'hk_state_v1':'hp15:activity-v2',undo=id+'.previous',accent=iq?'#46ddff':'#bcfc35';
+const keys=iq?[main]:['history','overrides','sound','activity-v2','life-awards-v5','life-career-v6','life-league-v7','player-support-v12'].map(k=>'hp15:'+k)
+ .concat(['app','hero','case','world','motion','mode','outfit','upgrade'].map(k=>'power-studio.v1.draft.'+k));
+const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const when=()=>new Date().toLocaleString('ru-RU',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+const err=s=>{throw Error(s)};
+function capture(){
+ const data={};
+ for(const k of keys){
+  const v=localStorage.getItem(k);
+  if(v!=null)data[k]=JSON.parse(v);
+ }
+ return data;
+}
+function validate(data){
+ if(!obj(data)||Object.keys(data).some(k=>!keys.includes(k)))err('Неверный тип копии.');
+ const v=data[main];
+ if(!obj(v))err('В файле нет профиля '+app+'.');
+ if(iq){
+  if(v.v!==1||!obj(v.profile)||!obj(v.meta)||!obj(v.progress)||!Array.isArray(v.sessions)||!obj(v.cards)||!v.sessions.every(x=>obj(x)&&Array.isArray(x.items)))err('Не удалось проверить профиль Hockey IQ.');
+ }else{
+  if(!Object.entries(v).every(([day,row])=>/^\d{4}-\d\d-\d\d$/.test(day)&&obj(row)))err('Ошибка в журнале.');
+  for(const [k,val] of Object.entries(data))if(k==='hp15:sound'?typeof val!=='boolean':!obj(val))err('У файла неожиданная структура.');
+ }
+ return data;
+}
+function summary(d){
+ const t=d[main];
+ if(!t)return 'Пока нет сохранённых данных';
+ if(iq)return 'Занятий — '+t.sessions.length+' · позиций — '+Object.keys(t.progress).length+' · своих карточек — '+Object.keys(t.cards).length;
+ const rows=Object.values(t);
+ return 'Дней в журнале — '+rows.length+' · отметок — '+rows.reduce((n,r)=>n+['english','hockey','chess','dry','reading','shot'].filter(k=>r[k]&&r[k].complete).length,0)+' · медалей — '+Object.keys(d['hp15:life-awards-v5']||{}).length;
+}
+async function sha(s){
+ const out=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
+ return Array.from(new Uint8Array(out),x=>x.toString(16).padStart(2,'0')).join('');
+}
+function openVideos(){
+ return new Promise((ok,no)=>{
+  const req=indexedDB.open('hk_media',1);
+  req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('blobs'))req.result.createObjectStore('blobs',{keyPath:'id'})};
+  req.onsuccess=()=>ok(req.result);req.onerror=req.onblocked=()=>no(Error('Хранилище видео недоступно.'));
+ });
+}
+async function videos(rows){
+ const db=await openVideos();
+ try{
+  return await new Promise((ok,no)=>{
+   const tx=db.transaction('blobs',rows?'readwrite':'readonly'),store=tx.objectStore('blobs');
+   tx.onabort=tx.onerror=()=>no(Error('Не получилось перенести видео. Проверь свободное место.'));
+   let req;
+   if(rows){for(const row of rows)store.put(row)}
+   else req=store.getAll();
+   tx.oncomplete=()=>ok(req?.result||[]);
+  });
+ }finally{db.close()}
+}
+const style=document.createElement('style');
+style.textContent='.'+id+'{--green:'+accent+';box-sizing:border-box;font:500 14px/1.45 system-ui;color:#f8fafc;background:linear-gradient(130deg,#172438,#111829);border:1px solid #8296b847;border-radius:20px;padding:17px;margin:14px 0;text-align:left;width:100%;letter-spacing:normal}.'+id+' strong{display:block;color:var(--green);font:800 11px/1.4 system-ui;letter-spacing:1px;text-transform:uppercase}.'+id+' h3{margin:4px 0 8px;color:white;font:800 20px/1.15 system-ui}.'+id+' p{color:#c6d2e6;font:500 13px/1.5 system-ui;margin:9px 0;white-space:pre-line}.'+id+' button{display:block;width:100%;padding:13px 10px;margin:8px 0 0;background:#ffffff10;border:1px solid #ffffff20;min-height:44px;color:white;border-radius:13px;font:700 14px/1.25 system-ui;cursor:pointer}.'+id+' button.main-move{background:var(--green);color:#081420}.'+id+' button:disabled{opacity:.5}dialog.'+id+'{max-width:min(410px,92vw);margin:auto;position:fixed;inset:0;max-height:88dvh;overflow:auto;z-index:99999}dialog.'+id+':not([open]){display:none}dialog.'+id+'::backdrop{background:#030b1ad9}';
+document.head.append(style);
+function node(tag,text){const n=document.createElement(tag);if(text)n.textContent=text;return n}
+function button(parent,label,action,main=false){
+ const el=node('button',label);el.type='button';if(main)el.className='main-move';
+ el.addEventListener('click',async ev=>{ev.preventDefault();ev.stopPropagation();if(el.disabled)return;
+  try{el.disabled=true;await action()}catch(e){show('Копия не применена',e.message||'Попробуй ещё раз.')}finally{el.disabled=false}
+ });parent.append(el);return el
+}
+const popup=node('dialog');popup.className=id;document.body.append(popup);
+function show(title,desc,yes,callback){
+ popup.replaceChildren(node('strong',app),node('h3',title),node('p',desc));
+ if(yes)button(popup,yes,callback,true);
+ button(popup,yes?'Отмена':'Закрыть',()=>popup.close());
+ if(!popup.open)popup.showModal();
+}
+async function pack(skipMedia=false){
+ await new Promise(ok=>setTimeout(ok,220));
+ let data=validate(capture());
+ if(iq&&data[main].parent)delete data[main].parent.pinHash;
+ const media=[];
+ if(iq&&!skipMedia){
+  try{for(const r of await videos())if(r.blob instanceof Blob&&r.blob.size>0)media.push(r)}
+  catch{show('Видео недоступно','Профиль, история, очки и свои карточки можно сохранить без видео.','Сохранить без видео',()=>pack(true));return}
+ }
+ let manifest={app:slug,format:1,created:when(),data,clips:media.map(r=>({id:r.id,name:r.name,type:r.type,size:r.blob.size,created:r.created}))};
+ const json=JSON.stringify({...manifest,checksum:await sha(JSON.stringify(manifest))});
+ let body=new Blob([json],{type:'application/json'}),ext='.json';
+ if(media.length){
+  const prefix=new Uint8Array(8);prefix.set([72,75,73,81]);new DataView(prefix.buffer).setUint32(4,body.size);
+  body=new Blob([prefix,body,...media.map(r=>r.blob)],{type:'application/octet-stream'});ext='.hkiq'
+ }
+ const filename=slug+'-'+new Date().toISOString().slice(0,10)+'-'+String(Date.now()).slice(-6)+ext;
+ const file=new File([body],filename,{type:body.type});
+ const download=()=>{let a=node('a');a.href=URL.createObjectURL(file);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)};
+ show('Копия готова',summary(data)+(iq?'\nВидео — '+media.length:'')+'\n\n'+filename+'\nСохрани файл или отправь его на новый телефон через AirDrop. Храни копию только у себя.', 'Сохранить файл',download);
+ const cancel=popup.lastChild;cancel.textContent='Готово';
+ const extra=(label,fn)=>popup.insertBefore(button(popup,label,fn),cancel);
+ if(navigator.share&&navigator.canShare?.({files:[file]}))extra('Поделиться / AirDrop',async()=>{try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError')download()}});
+ if(media.length)extra('Только прогресс без видео',()=>pack(true));
+}
+function selectFile(){
+ const f=node('input');f.type='file';f.hidden=true;
+ f.addEventListener('change',async()=>{let file=f.files[0];f.remove();if(!file)return;
+  try{await parseFile(file)}catch(e){show('Файл не загружен',e.name==='SyntaxError'?'Выбери резервную копию '+app+'.':e.message)}
+ });f.addEventListener('cancel',()=>f.remove());document.body.append(f);f.click()
+}
+async function parseFile(file){
+ const h=await file.slice(0,8).arrayBuffer(),binary=h.byteLength===8&&new DataView(h).getUint32(0)===0x484b4951;
+ const start=binary?8:0,len=binary?new DataView(h).getUint32(4):file.size;
+ if(!len||len>16*1024*1024||start+len>file.size)err('Выбери файл '+app+'.');
+ const raw=JSON.parse(await file.slice(start,start+len).text());
+ if(!obj(raw))err('Неизвестный формат.');
+ const legacy=!iq&&[12,2].includes(raw.version)&&obj(raw.history);
+ let data,clips=[],offset=start+len;
+ if(legacy){
+  data={[main]:raw.history};
+  for(let [k,d] of [['medals','life-awards-v5'],['career','life-career-v6'],['league','life-league-v7']])if(obj(raw[k]))data['hp15:'+d]=raw[k]
+ }else{
+  const {checksum,...bundle}=raw;
+  if(bundle.app!==slug||bundle.format!==1||!Array.isArray(bundle.clips))err('Это не копия '+app+'.');
+  if(await sha(JSON.stringify(bundle))!==checksum)err('Копия повреждена. Сохрани файл ещё раз.');
+  data=bundle.data;
+  for(let m of bundle.clips){
+   if(!iq||!binary||typeof m.id!=='string'||!Number.isSafeInteger(m.size)||m.size<1)err('Ошибка в списке видео.');
+   clips.push({...m,blob:file.slice(offset,offset+m.size,m.type||'video/mp4')});offset+=m.size
+  }
+  if(offset!==file.size)err('Файл загружен не полностью.');
+ }
+ validate(data);
+ const before=capture();
+ if(iq){const pin=before[main]?.parent?.pinHash;data[main].parent={...data[main].parent,pinHash:pin||null}}
+ const diff=JSON.stringify(before);
+ const msg=(legacy?'Старая копия журнала. По возможности используй полную копию.\n\n':'')+(raw.created?raw.created+'\n':'')+'В файле\n'+summary(data)+(iq?'\nВидео — '+clips.length:'')+'\n\nНа телефоне сейчас\n'+summary(before)+'\n\nПрофиль на этом телефоне будет заменён. Можно отменить последнее восстановление. Открывай только свою копию.';
+ show('Восстановить прогресс?',msg,'Восстановить',async()=>{
+  if(JSON.stringify(capture())!==diff)err('За время проверки данные изменились. Выбери файл ещё раз.');
+  if(clips.length){
+   // Existing clips stay in place. Avoid overwriting videos on the destination phone.
+   const have=new Set((await videos()).map(r=>r.id));
+   await videos(clips.filter(r=>!have.has(r.id)))
+  }
+  apply(data,before);
+ });
+}
+function apply(data,before){
+ const previous=localStorage.getItem(undo);
+ function write(d){for(let k of keys){if(k in d)localStorage.setItem(k,JSON.stringify(d[k]));else localStorage.removeItem(k)}}
+ try{
+  localStorage.setItem(undo,JSON.stringify(before));
+  write(data);
+  if(keys.some(k=>JSON.stringify(data[k])!==JSON.stringify(capture()[k])))throw Error();
+ }catch{
+  try{localStorage.removeItem(undo);write(before);if(previous)localStorage.setItem(undo,previous)}catch{}
+  err('Не удалось записать копию. Проверь свободное место на телефоне.')
+ }
+ try{sessionStorage.setItem(id+'.ok','1')}catch{}
+ location.reload()
+}
+function mount(){
+ const ref=iq?document.querySelector('.me-card')?.closest('.panel'):document.querySelector('#exportLog');
+ if(ref&&!document.getElementById(id)){
+  let block=node('section');block.className=id;block.id=id;
+  block.append(node('strong',app),node('h3','Перенос на новый телефон'),node('p',iq?'Профиль, очки, занятия, карточки и доступные видео. Родительский PIN настраивается отдельно.':'Журнал, медали, лига, точность, настройки и черновики. Подключение Студии по коду руководителя.'));
+  button(block,'Создать копию',()=>pack(),true);button(block,'Загрузить копию',selectFile);
+  if(localStorage.getItem(undo))button(block,'Отменить последнее восстановление',()=>{let old=JSON.parse(localStorage.getItem(undo));show('Вернуть прежние данные?',summary(old)+'\nТекущая версия останется доступна для обратной замены.','Вернуть',()=>apply(old,capture()))});
+  if(iq)ref.after(block);else{ref.before(block);ref.hidden=true;ref.style.display='none'}
+ }
+ const welcome=iq&&document.querySelector('.sheet input[placeholder="Имя или ник"]')?.closest('.sheet');
+ if(welcome&&!welcome.querySelector('.open-progress')){
+  let btn=button(welcome,'Загрузить копию',selectFile);btn.className='btn block open-progress'
+ }
+}
+new MutationObserver(mount).observe(document.body,{subtree:true,childList:true});
+mount();
+try{if(sessionStorage.getItem(id+'.ok')){sessionStorage.removeItem(id+'.ok');show('Прогресс восстановлен',summary(capture())+(iq?'\nПроверь имя и очки в разделе «Я».':'\nПроверь журнал и лигу. Если используешь Студию, войди с кодом руководителя.'))}}catch{}
+})(true);
+
+</script>
 </body>
 </html>
