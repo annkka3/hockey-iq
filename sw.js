@@ -1,6 +1,6 @@
 /* V43: the entire training engine and card library are in index.html.
    A worker update must not compete with initial download or reload the UI. */
-const CACHE='hk-shell-v44',PREFIX='hk-shell-';
+const CACHE='hk-shell-v45',PREFIX='hk-shell-';
 const ENTRY='index.html';
 const isAsset=url=>/\/(icons|vendor|fonts|img)\//.test(url.pathname);
 function valid(req,res){
@@ -15,7 +15,7 @@ self.addEventListener('install',event=>{
   const response=await fetch(url,{cache:'reload'});
   if(!response.ok||!(/text\/html/i.test(response.headers.get('content-type')||'')))throw new Error('Bundled document unavailable');
   const cache=await caches.open(CACHE);
-  await cache.put(ENTRY,response);
+  await cache.put(ENTRY,response);await cache.add(new Request(new URL('family-v1.js',self.registration.scope),{cache:'reload'}));
   await self.skipWaiting();
  })());
 });
